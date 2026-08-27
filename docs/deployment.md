@@ -2,7 +2,7 @@
 
 ## 方案 A：GitHub Actions
 
-这是最省维护的方案，适合每天一次的个人文献日报。仓库已经包含 `.github/workflows/daily.yml`，默认每天北京时间约 06:30 运行；GitHub 的定时调度使用 UTC，并可能有少量排队延迟。
+这是最省维护的方案，适合每天一次的个人文献日报。仓库已经包含 `.github/workflows/daily.yml`，默认每天北京时间约 08:30 运行；GitHub 的定时调度使用 UTC，并可能有少量排队延迟。
 
 1. 把项目推送到你自己的私有 GitHub 仓库。
 2. 在仓库 Settings → Secrets and variables → Actions 中创建 Secrets：
@@ -17,7 +17,9 @@
 4. 在 Actions 页面手动运行一次 `Zotero Radar daily`，下载 `zotero-radar-run-...` artifact，检查 `review.html`。
 5. 确认邮件无误后保留定时工作流即可。
 
-工作流用滚动 cache 保存 `data/profile` 和 `data/state.json`，避免每天重建画像并防止重复推送；每次的完整运行目录作为 artifact 保存 30 天。cache 不是永久数据库，若 cache 被 GitHub 清理，软件会自动重建画像，去重窗口则从头开始。
+工作流用带版本号的滚动 cache 保存 `data/profile` 和 `data/state.json`。每天恢复最近缓存并在结束时写入新缓存，因此 `profile.refresh_days: 14` 会在云端正常生效；失败途中产生的 AI 分批画像缓存也会保留，下一次可以续跑。每次运行还会把画像与发送状态作为私有 runtime artifact 备份 21 天，把完整审核目录作为 artifact 保存 30 天。
+
+cache 仍不是永久数据库。如果缓存被平台清理，软件会自动从 Zotero 重建画像；可从最近的 runtime artifact 人工恢复。首次云端运行没有本机缓存，也会执行一次完整画像构建。手动运行工作流时，`force_profile` 默认关闭，只有明确需要提前重建画像时才打开。
 
 ## 方案 B：Windows 本机计划任务
 

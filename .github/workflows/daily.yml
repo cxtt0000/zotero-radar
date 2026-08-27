@@ -8,8 +8,14 @@ on:
         required: false
         default: false
         type: boolean
+      force_profile:
+        description: Ignore the 14-day profile cache and rebuild it
+        required: false
+        default: false
+        type: boolean
   schedule:
-    - cron: "30 22 * * *"
+    # 00:30 UTC = 08:30 Asia/Shanghai. Avoid the top of the hour to reduce queue delays.
+    - cron: "30 0 * * *"
 
 permissions:
   contents: read
@@ -30,14 +36,25 @@ jobs:
           enable-cache: true
 
       - name: Restore profile and delivery state
+        id: runtime-cache
         uses: actions/cache/restore@v5
         with:
           path: |
             data/profile
             data/state.json
-          key: zotero-radar-state-${{ runner.os }}-${{ github.run_id }}
+          key: zotero-radar-runtime-v2-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
-            zotero-radar-state-${{ runner.os }}-
+            zotero-radar-runtime-v2-${{ runner.os }}-
+
+      - name: Report runtime cache status
+        env:
+          MATCHED_KEY: ${{ steps.runtime-cache.outputs.cache-matched-key }}
+        run: |
+          if [ -n "$MATCHED_KEY" ]; then
+            echo "Restored runtime cache: $MATCHED_KEY"
+          else
+            echo "No runtime cache found. The profile will be built from Zotero."
+          fi
 
       - name: Create runtime configuration
         env:
@@ -59,11 +76,14 @@ jobs:
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           EMAIL_RECIPIENT: ${{ secrets.EMAIL_RECIPIENT }}
         run: |
+          args=(run --verbose)
           if [ "${{ inputs.dry_run }}" = "true" ]; then
-            uv run zotero-radar run --dry-run
-          else
-            uv run zotero-radar run
+            args+=(--dry-run)
           fi
+          if [ "${{ inputs.force_profile }}" = "true" ]; then
+            args+=(--force-profile)
+          fi
+          uv run zotero-radar "${args[@]}"
 
       - name: Save profile and delivery state
         if: always()
@@ -72,7 +92,18 @@ jobs:
           path: |
             data/profile
             data/state.json
-          key: zotero-radar-state-${{ runner.os }}-${{ github.run_id }}
+          key: zotero-radar-runtime-v2-${{ runner.os }}-${{ github.run_id }}
+
+      - name: Upload runtime state backup
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: zotero-radar-runtime-${{ github.run_id }}
+          path: |
+            data/profile/
+            data/state.json
+          if-no-files-found: warn
+          retention-days: 21
 
       - name: Upload review report
         if: always()
