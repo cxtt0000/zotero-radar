@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "zotero-radar"
+version = "0.1.0"
+description = "A Zotero-aware journal literature recommender and daily email digest"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Zotero Radar contributors" }]
+dependencies = [
+  "httpx>=0.27,<1",
+  "jinja2>=3.1,<4",
+  "joblib>=1.4,<2",
+  "numpy>=2.0,<3",
+  "pyyaml>=6.0,<7",
+  "scikit-learn>=1.5,<2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0,<9", "pytest-cov>=5.0,<7", "ruff>=0.9,<1"]
+
+[project.scripts]
+zotero-radar = "zotero_radar.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/zotero_radar"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"config.example.yaml" = "zotero_radar/config.example.yaml"
+"secrets.env.example" = "zotero_radar/secrets.env.example"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = [".uv-cache", "data", "dist"]

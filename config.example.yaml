@@ -1,0 +1,104 @@
+zotero:
+  library_id: ${ZOTERO_USER_ID}
+  library_type: user           # user 或 group
+  api_key: ${ZOTERO_API_KEY}
+  include_collections: []      # 可填 Zotero collection key；空列表表示全部
+  exclude_collections: []
+  item_types:
+    - journalArticle
+    - conferencePaper
+    - preprint
+    - report
+    - thesis
+
+profile:
+  refresh_days: 14
+  recent_days: 120
+  recent_weight: 0.30
+  outlier_floor: 0.15
+  outlier_quantile: 0.05  # 仅密度最低约 5% 的文献会因离群而降权
+  max_features: 12000
+  svd_dimensions: 128
+  clusters: 6
+  ai_summary: true
+  ai_profile_batch_size: 50  # 全库 AI 画像按批归纳，再做最终综合
+
+sources:
+  # 每次留出重叠窗口，配合 DOI/标题去重，避免数据库延迟入库造成漏抓。
+  lookback_days: 3
+  overlap_hours: 24
+  per_journal_limit: 200
+  providers: [crossref, openalex]
+  request_email: ${SMTP_SENDER}
+  openalex_api_key: ${OPENALEX_API_KEY:-}
+  journals:
+    # 首次生成画像后，运行 `zotero-radar journals`，再把审核通过的建议填到这里。
+    - name: npj Computational Materials
+      issn: 2057-3960
+      providers: [crossref, openalex]
+      enabled: false
+      quality_score: 0.87  # 0–1 的人工期刊质量先验；仅占机器总分 1%
+    - name: Computational Materials Science
+      issn: 0927-0256
+      providers: [crossref, openalex]
+      enabled: false
+      quality_score: 0.72
+    - name: Acta Materialia
+      issn: 1359-6454
+      providers: [crossref, openalex]
+      enabled: false
+      quality_score: 0.80
+    - name: Nature Machine Intelligence
+      issn: 2522-5839
+      providers: [crossref, openalex]
+      enabled: false
+      quality_score: 0.96
+    # Europe PMC 仅适合生命科学/生物医学期刊；材料 + AI 默认不启用。
+
+screening:
+  machine_candidate_limit: 40
+  machine_max_per_journal: 12  # 初筛候选池的单刊上限
+  daily_limit: 10
+  min_machine_score: 0.08
+  min_final_score: 45
+  machine_weight: 0.35
+  ai_weight: 0.65
+  max_per_journal: 4
+  library_neighbor_count: 20
+
+ai:
+  enabled: true
+  active_provider: openai
+  language: zh-CN
+  batch_size: 8
+  providers:
+    openai:
+      type: openai_compatible
+      api_mode: responses         # 第三方兼容服务也可改为 chat_completions
+      structured_output: json_schema  # 兼容性较弱的服务可改为 json_object 或 none
+      base_url: https://api.openai.com/v1
+      api_key: ${OPENAI_API_KEY}
+      model: gpt-5.6-luna
+      timeout_seconds: 90
+      max_retries: 3
+      extra_headers: {}
+      generation_params: {}      # 例如 temperature、reasoning_effort 等服务特定参数
+      profile_map_generation_params: {}       # 分批画像可单独使用较低推理强度
+      profile_synthesis_generation_params: {} # 最终画像可单独使用较高推理强度
+
+email:
+  enabled: true
+  sender: ${SMTP_SENDER}
+  sender_name: Zotero Radar
+  recipients: ["${EMAIL_RECIPIENT}"]
+  subject_prefix: "每日文献雷达"
+  smtp_host: smtp.example.com
+  smtp_port: 465
+  security: ssl              # ssl、starttls 或 plain
+  password: ${SMTP_PASSWORD}
+  send_empty: false
+
+storage:
+  root: ./data
+  keep_runs_days: 90
+  sent_history_days: 365

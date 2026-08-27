@@ -1,0 +1,84 @@
+name: Zotero Radar daily
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Generate reports without sending email
+        required: false
+        default: false
+        type: boolean
+  schedule:
+    - cron: "30 22 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zotero-radar-daily
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Restore profile and delivery state
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            data/profile
+            data/state.json
+          key: zotero-radar-state-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            zotero-radar-state-${{ runner.os }}-
+
+      - name: Create runtime configuration
+        env:
+          ZOTERO_RADAR_CONFIG: ${{ vars.ZOTERO_RADAR_CONFIG }}
+        run: |
+          if [ -z "$ZOTERO_RADAR_CONFIG" ]; then
+            echo "Repository variable ZOTERO_RADAR_CONFIG is empty."
+            exit 2
+          fi
+          printf '%s\n' "$ZOTERO_RADAR_CONFIG" > config.yaml
+
+      - name: Run Zotero Radar
+        env:
+          ZOTERO_USER_ID: ${{ secrets.ZOTERO_USER_ID }}
+          ZOTERO_API_KEY: ${{ secrets.ZOTERO_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          SMTP_SENDER: ${{ secrets.SMTP_SENDER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_RECIPIENT: ${{ secrets.EMAIL_RECIPIENT }}
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            uv run zotero-radar run --dry-run
+          else
+            uv run zotero-radar run
+          fi
+
+      - name: Save profile and delivery state
+        if: always()
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            data/profile
+            data/state.json
+          key: zotero-radar-state-${{ runner.os }}-${{ github.run_id }}
+
+      - name: Upload review report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: zotero-radar-run-${{ github.run_id }}
+          path: data/runs/
+          if-no-files-found: warn
+          retention-days: 30

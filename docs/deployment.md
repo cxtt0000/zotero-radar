@@ -1,0 +1,50 @@
+# 自动部署说明
+
+## 方案 A：GitHub Actions
+
+这是最省维护的方案，适合每天一次的个人文献日报。仓库已经包含 `.github/workflows/daily.yml`，默认每天北京时间约 06:30 运行；GitHub 的定时调度使用 UTC，并可能有少量排队延迟。
+
+1. 把项目推送到你自己的私有 GitHub 仓库。
+2. 在仓库 Settings → Secrets and variables → Actions 中创建 Secrets：
+   - `ZOTERO_USER_ID`
+   - `ZOTERO_API_KEY`
+   - `OPENAI_API_KEY`
+   - `SMTP_SENDER`
+   - `SMTP_PASSWORD`
+   - `EMAIL_RECIPIENT`
+   - 可选：`OPENALEX_API_KEY`
+3. 把已经人工审核好的完整 `config.yaml` 内容保存为 Repository variable `ZOTERO_RADAR_CONFIG`。配置中继续使用 `${ZOTERO_API_KEY}` 这类占位符，不要把密钥直接写进去。
+4. 在 Actions 页面手动运行一次 `Zotero Radar daily`，下载 `zotero-radar-run-...` artifact，检查 `review.html`。
+5. 确认邮件无误后保留定时工作流即可。
+
+工作流用滚动 cache 保存 `data/profile` 和 `data/state.json`，避免每天重建画像并防止重复推送；每次的完整运行目录作为 artifact 保存 30 天。cache 不是永久数据库，若 cache 被 GitHub 清理，软件会自动重建画像，去重窗口则从头开始。
+
+## 方案 B：Windows 本机计划任务
+
+适合更重视隐私，且电脑通常每天开机的情况。先在交互式终端中完成一次 `uv run zotero-radar run --dry-run`，然后以普通 PowerShell 运行：
+
+```powershell
+.\scripts\install_windows_task.ps1 -ProjectPath "E:\path\to\zotero-radar" -DailyAt "07:30"
+```
+
+脚本会创建当前用户的每日计划任务，并启用“错过后尽快补跑”。任务仅在当前用户登录时运行，避免把邮箱或 API 密钥写入计划任务参数。请确保这些密钥已经写入当前用户的 Windows 环境变量，而不只是某个临时终端。
+
+卸载任务：
+
+```powershell
+Unregister-ScheduledTask -TaskName "Zotero Radar Daily" -Confirm:$false
+```
+
+## 方案 C：常开 Linux 主机
+
+在服务器项目目录中创建只允许当前用户读取的环境变量文件，并使用 cron 或 systemd timer 运行：
+
+```text
+30 7 * * * cd /opt/zotero-radar && /usr/local/bin/uv run zotero-radar run >> data/scheduler.log 2>&1
+```
+
+cron 使用服务器本地时区。服务器方案的数据持久性最好，也便于集中备份 `data/profile`、`data/state.json` 和运行报告。
+
+## 为什么不首选 ChatGPT 定时任务
+
+这个任务不只是“每天问一次 AI”：它需要可持久化的二进制画像、跨日发送历史、多个开放 API 的增量窗口、SMTP 密钥以及确定性的本地向量计算。把 ChatGPT 作为其中可替换的 AI API 很合适；让普通聊天定时任务承担整个运行时，会使状态、密钥和审计文件的管理更脆弱。
