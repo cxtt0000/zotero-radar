@@ -14,8 +14,9 @@
    - `EMAIL_RECIPIENT`
    - 可选：`OPENALEX_API_KEY`
 3. 把已经人工审核好的完整 `config.yaml` 内容保存为 Repository variable `ZOTERO_RADAR_CONFIG`。配置中继续使用 `${ZOTERO_API_KEY}` 这类占位符，不要把密钥直接写进去。
-4. 在 Actions 页面手动运行一次 `Zotero Radar daily`，下载 `zotero-radar-run-...` artifact，检查 `review.html`。
-5. 确认邮件无误后保留定时工作流即可。
+4. 如果此前已经在本机实际发送过邮件，可临时把本机 `data/state.json` 的 Base64 内容保存为 Repository variable `ZOTERO_RADAR_BOOTSTRAP_STATE`。它只会在云端没有 runtime cache 时使用；第一次云端运行成功并保存缓存后，应删除该变量，避免以后误用过期状态。
+5. 在 Actions 页面手动运行一次 `Zotero Radar daily`，下载 `zotero-radar-run-...` artifact，检查 `review.html`。
+6. 确认邮件无误后保留定时工作流即可。
 
 工作流用带版本号的滚动 cache 保存 `data/profile` 和 `data/state.json`。每天恢复最近缓存并在结束时写入新缓存，因此 `profile.refresh_days: 14` 会在云端正常生效；失败途中产生的 AI 分批画像缓存也会保留，下一次可以续跑。每次运行还会把画像与发送状态作为私有 runtime artifact 备份 21 天，把完整审核目录作为 artifact 保存 30 天。
 

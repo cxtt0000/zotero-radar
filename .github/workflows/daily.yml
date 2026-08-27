@@ -56,6 +56,19 @@ jobs:
             echo "No runtime cache found. The profile will be built from Zotero."
           fi
 
+      - name: Bootstrap delivery state
+        if: steps.runtime-cache.outputs.cache-matched-key == ''
+        env:
+          BOOTSTRAP_STATE_BASE64: ${{ vars.ZOTERO_RADAR_BOOTSTRAP_STATE }}
+        run: |
+          if [ -n "$BOOTSTRAP_STATE_BASE64" ]; then
+            mkdir -p data
+            printf '%s' "$BOOTSTRAP_STATE_BASE64" | base64 --decode > data/state.json
+            echo "Restored the initial delivery state from the bootstrap variable."
+          else
+            echo "No bootstrap delivery state configured."
+          fi
+
       - name: Create runtime configuration
         env:
           ZOTERO_RADAR_CONFIG: ${{ vars.ZOTERO_RADAR_CONFIG }}
