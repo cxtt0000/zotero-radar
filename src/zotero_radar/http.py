@@ -83,3 +83,41 @@ class RetryClient:
                 LOGGER.warning("请求失败（%s），%.1f 秒后重试", error, delay)
                 time.sleep(delay)
         raise HTTPError(f"请求 {url} 失败：{last_error}") from last_error
+
+    def request_text(
+        self,
+        method: str,
+        url: str,
+        *,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> str:
+        last_error: Exception | None = None
+        for attempt in range(self.max_retries + 1):
+            try:
+                response = self.client.request(method, url, params=params, headers=headers)
+                if response.status_code in {408, 425, 429, 500, 502, 503, 504}:
+                    retry_after = response.headers.get("Retry-After", "")
+                    try:
+                        delay = min(float(retry_after), 30.0)
+                    except ValueError:
+                        delay = min(2**attempt + random.random(), 20.0)
+                    raise HTTPError(f"HTTP {response.status_code}; retry in {delay:.1f}s")
+                response.raise_for_status()
+                return response.text
+            except httpx.HTTPStatusError as error:
+                body = error.response.text[:500].replace("\n", " ")
+                raise HTTPError(f"HTTP {error.response.status_code}: {body}") from error
+            except (httpx.TransportError, HTTPError) as error:
+                last_error = error
+                if attempt >= self.max_retries:
+                    break
+                delay = min(2**attempt + random.random(), 20.0)
+                if isinstance(error, HTTPError) and "retry in" in str(error):
+                    try:
+                        delay = float(str(error).split("retry in", 1)[1].split("s", 1)[0])
+                    except ValueError:
+                        pass
+                LOGGER.warning("请求失败（%s），%.1f 秒后重试", error, delay)
+                time.sleep(delay)
+        raise HTTPError(f"请求 {url} 失败：{last_error}") from last_error

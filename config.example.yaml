@@ -31,6 +31,12 @@ sources:
   providers: [crossref, openalex]
   request_email: ${SMTP_SENDER}
   openalex_api_key: ${OPENALEX_API_KEY:-}
+  enrich_missing_abstracts: true
+  semantic_scholar_api_key: ${SEMANTIC_SCHOLAR_API_KEY:-}
+  abstract_negative_cache_days: 7
+  publisher_fallback: true
+  publisher_requests_per_run: 300
+  publisher_workers: 4
   journals:
     # 首次生成画像后，运行 `zotero-radar journals`，再把审核通过的建议填到这里。
     - name: npj Computational Materials

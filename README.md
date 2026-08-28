@@ -16,6 +16,7 @@ Zotero 全库
    │
 Crossref / OpenAlex / Europe PMC
    │  按 ISSN、日期抓取并跨来源去重/补摘要
+   │  Semantic Scholar 批量补全 + DOI 落地页通用解析 + SQLite 缓存
    ▼
 本地机器初筛（默认 40 篇）
    │  原始语义分 + 候选池校准分 + 小幅期刊质量先验
@@ -47,8 +48,10 @@ AI 批量复评与总结
 | [Crossref REST API](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) | 跨学科 DOI 期刊 | 由出版商提交，可能缺失 | 按 ISSN 和索引时间增量抓取，适合作为主源 |
 | [OpenAlex API](https://developers.openalex.org/) | 跨学科学术索引 | 部分记录含可还原的摘要倒排索引 | 按 ISSN 与出版日期补充文章、主题和开放获取链接 |
 | [Europe PMC API](https://europepmc.org/RestfulWebService) | 生物医学与生命科学 | 通常比通用源更完整 | 可选能力；材料 + AI 默认不启用 |
+| [Semantic Scholar Academic Graph API](https://www.semanticscholar.org/product/api) | 跨学科 DOI 文献 | 可批量返回摘要，最新论文可能尚未入库 | 对缺摘要 DOI 做批量补全；API key 可选 |
+| DOI 出版社落地页 | 各出版社公开网页 | 取决于网页公开的标准元数据 | 通用读取 `citation_abstract`、Dublin Core、JSON-LD 或 Abstract 段落，不维护逐刊爬虫 |
 
-不同来源的覆盖和入库时间并不一致，所以默认保留 24 小时重叠窗口，并用 DOI 或规范化标题去重。没有摘要的论文仍可进入本地筛选，但元数据完整度分会较低，AI 提示也会明确标记摘要缺失。
+不同来源的覆盖和入库时间并不一致，所以默认保留 24 小时重叠窗口，并用 DOI 或规范化标题去重。补全结果保存在 `data/metadata_cache.sqlite3`，成功结果长期复用，未找到结果默认 7 天后重试。没有摘要的论文不会因“缺摘要”被扣相关性分：本地评分改用独立的标题模型，AI 也必须把主题相关性与证据充分度分开，只是摘要总结会明确说明证据不足。
 
 ## 快速开始
 
@@ -99,6 +102,9 @@ uv run zotero-radar profile --force
 # 单独抓取一个日期窗口
 uv run zotero-radar fetch --since 2026-08-20 --until 2026-08-26 --output fetched.json
 
+# 单独为已抓取数据补摘要（复用 SQLite 缓存）
+uv run zotero-radar enrich --input fetched.json --output enriched.json
+
 # 对已有抓取结果重新筛选
 uv run zotero-radar screen --input fetched.json --output screened.json
 
@@ -111,16 +117,15 @@ uv run zotero-radar send --run-dir data/runs/2026-08-26T00-00-00Z
 
 ## 评分方式
 
-本地原始机器分由六部分构成：
+本地原始机器分由五部分构成：
 
-- 核心库文献近邻相似度：41%
-- 长期兴趣中心：29%
+- 核心库文献近邻相似度：42%
+- 长期兴趣中心：30%
 - 近期兴趣中心：22%
 - 已有个人期刊偏好：5%
-- 摘要等元数据完整度：2%
 - 人工配置的期刊质量先验：1%
 
-原始 TF-IDF 余弦相似度通常只有 0.1–0.3，它不是概率。软件保留原始分用于调试，再结合当日最终候选池百分位生成 0–100 的校准机器分。AI 会先分批精读摘要，再对全部候选统一复核，避免各批评分尺度不一致。默认综合分为机器校准分 35% + AI 相关度 65%；最终还会执行 AI 决策、最低阈值、每日篇数和单一期刊篇数限制。
+原始 TF-IDF 余弦相似度通常只有 0.1–0.3，它不是概率。软件保留原始分用于调试，再结合当日最终候选池百分位生成 0–100 的校准机器分。有摘要时，主题证据由全文字段模型与标题模型共同给出；没有摘要时直接使用标题专用模型，不设置任何固定名额，也不把缺失值当成零相关。AI 会先分批精读摘要，再对全部候选统一复核，避免各批评分尺度不一致。默认综合分为机器校准分 35% + AI 相关度 65%；最终还会执行 AI 决策、最低阈值、每日篇数和单一期刊篇数限制。
 
 每本期刊可配置 `quality_score: 0.0–1.0`。它表示人工设定的学术声誉、编辑选择性和本领域认可度先验，不等同于影响因子，只占机器原始分 1%，并在 AI 提示词中明确限定为相关性接近时的次要决胜项。
 
@@ -163,6 +168,7 @@ ai:
 
 ```text
 data/
+├── metadata_cache.sqlite3 # DOI 摘要补全正/负缓存
 ├── profile/
 │   ├── current.joblib     # 可复用的二进制画像
 │   ├── current.json       # 画像指标与文本说明

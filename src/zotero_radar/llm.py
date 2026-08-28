@@ -487,6 +487,9 @@ def _judge_batch_resilient(
                 continue
             candidate.ai_score = _bounded_number(result.get("relevance"), 0, 100)
             candidate.novelty_score = _bounded_number(result.get("novelty"), 0, 100)
+            candidate.evidence_confidence = _bounded_number(
+                result.get("evidence_confidence"), 0, 100
+            )
             candidate.summary = clip_text(str(result.get("summary", "")).strip(), 450)
             candidate.reason = clip_text(str(result.get("reason", "")).strip(), 350)
             decision = str(result.get("decision", "maybe")).lower()
@@ -522,7 +525,10 @@ def _judge_batch(
         "relevance 评分标尺：90–100 为当前方向的必读直接命中；75–89 为强直接相关；60–74 为有用邻近；"
         "40–59 为弱相关可选；0–39 为基本不相关。recommend 通常要求 relevance>=75，maybe 为 55–74，"
         "其余为 skip；不需要凑推荐数量。novelty 表示相对画像可能带来的新信息，不等同于相关性。"
-        "summary 必须忠于摘要且用一句话概括；没有摘要时明确说明。reason 必须指出匹配的具体画像信号，"
+        "必须把主题相关性 relevance 与证据充分度 evidence_confidence 分开：摘要缺失不是不相关证据，"
+        "不得仅因摘要缺失降低 relevance；应依据标题、期刊、关键词和作者信息估计相关性，并单独降低"
+        "evidence_confidence。summary 必须忠于摘要且用一句话概括；没有摘要时明确说明且不得臆造研究结论。"
+        "reason 必须指出匹配的具体画像信号，"
         "同时说明最关键的不足或距离。请在本批内部横向比较并拉开分数，只返回 JSON，保留每个输入 id。"
     )
     papers = []
@@ -553,6 +559,7 @@ def _judge_batch(
                         "id": "输入 id",
                         "relevance": "0-100",
                         "novelty": "0-100",
+                        "evidence_confidence": "0-100，判断证据充分度而非相关度",
                         "summary": "简要总结",
                         "reason": "具体匹配理由",
                         "decision": "recommend|maybe|skip",
@@ -606,7 +613,8 @@ def _global_review(
         "判断价值。期刊质量只能作为相关性接近时的次要决胜因素，不能提升主题不相关论文。"
         "90–100 仅给必读直接命中，75–89 为强直接相关，60–74 为有用邻近，40–59 为弱相关，0–39 为"
         "基本不相关。recommend 通常要求 relevance>=75，maybe 为 55–74，其余 skip。不要凑数，"
-        "recommend 数量不得超过给定上限。必须返回所有输入 id，并明显拉开优先级。只返回 JSON。"
+        "recommend 数量不得超过给定上限。摘要缺失或 evidence_confidence 较低不能单独作为降低 relevance"
+        "的理由；它只表示需要打开原文确认。必须返回所有输入 id，并明显拉开优先级。只返回 JSON。"
     )
     papers = []
     for item in candidates:
@@ -621,6 +629,8 @@ def _global_review(
                 "machine_score": round(item.machine_score * 100, 1),
                 "first_pass_relevance": item.ai_score,
                 "first_pass_novelty": item.novelty_score,
+                "evidence_confidence": item.evidence_confidence,
+                "abstract_available": bool(item.paper.abstract),
                 "first_pass_decision": item.decision,
                 "abstract_summary": item.summary,
                 "first_pass_reason": item.reason,
@@ -659,6 +669,9 @@ def _apply_global_review(
             missing.append(candidate.paper.fingerprint)
             continue
         candidate.ai_score = _bounded_number(result.get("relevance"), 0, 100)
+        candidate.evidence_confidence = _bounded_number(
+            result.get("evidence_confidence"), 0, 100
+        )
         reason = clip_text(str(result.get("reason", "")).strip(), 350)
         if reason:
             candidate.reason = reason
@@ -680,6 +693,11 @@ def _paper_judgement_schema() -> dict[str, Any]:
                         "id": {"type": "string"},
                         "relevance": {"type": "number", "minimum": 0, "maximum": 100},
                         "novelty": {"type": "number", "minimum": 0, "maximum": 100},
+                        "evidence_confidence": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100,
+                        },
                         "summary": {"type": "string"},
                         "reason": {"type": "string"},
                         "decision": {
@@ -691,6 +709,7 @@ def _paper_judgement_schema() -> dict[str, Any]:
                         "id",
                         "relevance",
                         "novelty",
+                        "evidence_confidence",
                         "summary",
                         "reason",
                         "decision",
@@ -715,13 +734,24 @@ def _global_review_schema() -> dict[str, Any]:
                     "properties": {
                         "id": {"type": "string"},
                         "relevance": {"type": "number", "minimum": 0, "maximum": 100},
+                        "evidence_confidence": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100,
+                        },
                         "reason": {"type": "string"},
                         "decision": {
                             "type": "string",
                             "enum": ["recommend", "maybe", "skip"],
                         },
                     },
-                    "required": ["id", "relevance", "reason", "decision"],
+                    "required": [
+                        "id",
+                        "relevance",
+                        "evidence_confidence",
+                        "reason",
+                        "decision",
+                    ],
                     "additionalProperties": False,
                 },
             }

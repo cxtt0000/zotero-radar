@@ -9,7 +9,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 from .config import ScreeningConfig
 from .models import Paper, ScoredPaper
-from .profile import transform_texts
+from .profile import ensure_title_index, transform_texts
 
 LOGGER = logging.getLogger("zotero_radar.ranking")
 
@@ -55,19 +55,61 @@ def machine_rank(
         library_weights,
         config.library_neighbor_count,
     )
+    ensure_title_index(profile)
+    title_vectors = profile["title_vectorizer"].transform(
+        ["\n".join([paper.title, paper.title, " ".join(paper.tags)]) for paper in candidates]
+    )
+    title_centroid_scores = np.clip(
+        cosine_similarity(
+            title_vectors, profile["title_tfidf_centroid"].reshape(1, -1)
+        ).ravel(),
+        0,
+        1,
+    )
+    title_recent_scores = np.clip(
+        cosine_similarity(
+            title_vectors, profile["recent_title_tfidf_centroid"].reshape(1, -1)
+        ).ravel(),
+        0,
+        1,
+    )
+    title_neighbor_scores = _weighted_neighbor_scores(
+        title_vectors,
+        profile["library_title_tfidf"],
+        library_weights,
+        config.library_neighbor_count,
+    )
     affinity = profile.get("journal_affinity", {})
 
     scored: list[ScoredPaper] = []
     for index, paper in enumerate(candidates):
         journal_score = float(affinity.get(paper.journal.casefold(), 0))
         journal_quality = float(paper.extra.get("journal_quality", 0.5))
-        abstract_score = min(len(paper.abstract) / 500, 1.0) if paper.abstract else 0.0
+        if paper.abstract:
+            content_weight = 0.65
+            neighbor_evidence = (
+                content_weight * neighbor_scores[index]
+                + (1 - content_weight) * title_neighbor_scores[index]
+            )
+            centroid_evidence = (
+                content_weight * centroid_scores[index]
+                + (1 - content_weight) * title_centroid_scores[index]
+            )
+            recent_evidence = (
+                content_weight * recent_scores[index]
+                + (1 - content_weight) * title_recent_scores[index]
+            )
+            evidence_confidence = 1.0
+        else:
+            neighbor_evidence = title_neighbor_scores[index]
+            centroid_evidence = title_centroid_scores[index]
+            recent_evidence = title_recent_scores[index]
+            evidence_confidence = 0.45
         raw_score = (
-            0.41 * neighbor_scores[index]
-            + 0.29 * centroid_scores[index]
-            + 0.22 * recent_scores[index]
+            0.42 * neighbor_evidence
+            + 0.30 * centroid_evidence
+            + 0.22 * recent_evidence
             + 0.05 * journal_score
-            + 0.02 * abstract_score
             + 0.01 * journal_quality
         )
         if raw_score < config.min_machine_score:
@@ -77,12 +119,15 @@ def machine_rank(
                 paper=paper,
                 machine_score=round(float(raw_score), 6),
                 score_parts={
-                    "library_neighbors": round(float(neighbor_scores[index]), 6),
-                    "long_term": round(float(centroid_scores[index]), 6),
-                    "recent": round(float(recent_scores[index]), 6),
+                    "library_neighbors": round(float(neighbor_evidence), 6),
+                    "long_term": round(float(centroid_evidence), 6),
+                    "recent": round(float(recent_evidence), 6),
+                    "title_neighbors": round(float(title_neighbor_scores[index]), 6),
+                    "title_long_term": round(float(title_centroid_scores[index]), 6),
+                    "title_recent": round(float(title_recent_scores[index]), 6),
                     "journal": round(journal_score, 6),
                     "journal_quality": round(journal_quality, 6),
-                    "metadata": round(abstract_score, 6),
+                    "metadata_confidence": evidence_confidence,
                     "raw_combined": round(float(raw_score), 6),
                 },
             )

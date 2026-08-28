@@ -11,6 +11,7 @@ import yaml
 
 from .config import ConfigError, load_config
 from .emailer import render_digest, send_digest
+from .enrichment import enrich_missing_abstracts
 from .fetcher import attach_journal_quality, fetch_all
 from .llm import judge_candidates, make_client
 from .models import Paper, ScoredPaper
@@ -48,6 +49,10 @@ def build_parser() -> argparse.ArgumentParser:
     fetch.add_argument("--since", required=True, help="起始日期，例如 2026-08-20")
     fetch.add_argument("--until", help="结束日期，默认今天")
     fetch.add_argument("--output", default="fetched.json")
+
+    enrich = commands.add_parser("enrich", help="为已抓取的 JSON 补全摘要并使用本地缓存")
+    enrich.add_argument("--input", required=True)
+    enrich.add_argument("--output", default="enriched.json")
 
     screen = commands.add_parser("screen", help="单独筛选一份已抓取的 JSON")
     screen.add_argument("--input", required=True)
@@ -125,6 +130,19 @@ def main(argv: list[str] | None = None) -> None:
             print(f"已保存 {len(papers)} 篇：{Path(args.output).resolve()}")
             if errors:
                 print("部分来源失败：\n- " + "\n- ".join(errors), file=sys.stderr)
+        elif args.command == "enrich":
+            papers = [Paper.from_dict(item) for item in read_json(Path(args.input).resolve(), [])]
+            stats = enrich_missing_abstracts(papers, config.sources, config.storage.root)
+            output_path = Path(args.output).resolve()
+            atomic_write_json(output_path, [paper.to_dict() for paper in papers])
+            print(
+                f"已保存 {len(papers)} 篇：{output_path}\n"
+                f"摘要缺失：{stats.initially_missing} -> {stats.remaining_missing}\n"
+                f"缓存：{stats.cache_hits}；Semantic Scholar：{stats.semantic_scholar}；"
+                f"出版社页面：{stats.publisher}"
+            )
+            if stats.errors:
+                print("部分摘要来源失败：\n- " + "\n- ".join(stats.errors), file=sys.stderr)
         elif args.command == "screen":
             config.validate("screen")
             raw = read_json(Path(args.input).resolve(), [])
@@ -135,6 +153,7 @@ def main(argv: list[str] | None = None) -> None:
                 ai_used = any(item.ai_score is not None for item in candidates)
             else:
                 papers = [Paper.from_dict(item) for item in raw]
+                enrich_missing_abstracts(papers, config.sources, config.storage.root)
                 attach_journal_quality(papers, config.sources.journals)
                 profile = ProfileStore(config.storage.root).load()
                 candidates = machine_rank(papers, profile, config.screening)

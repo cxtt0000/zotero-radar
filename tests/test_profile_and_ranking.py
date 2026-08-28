@@ -45,7 +45,7 @@ def test_profile_downweights_outlier_and_recommends_core_journal():
         _library(), ProfileConfig(svd_dimensions=8, max_features=1000, clusters=3)
     )
     assert artifact["centroid"].shape[0] <= 8
-    assert artifact["version"] == 4
+    assert artifact["version"] == 5
     assert artifact["library_tfidf"].shape[0] == 13
     assert artifact["profile_samples"]
     assert len(artifact["profile_records"]) == 13
@@ -90,3 +90,30 @@ def test_related_candidate_ranks_above_unrelated_candidate():
     selected = finalize_ranked(ranked, config, ai_was_used=False)
     assert selected[0].summary
     assert selected[0].final_score is not None
+
+
+def test_missing_abstract_uses_title_evidence_without_completeness_penalty():
+    artifact, _ = build_profile(
+        _library(), ProfileConfig(svd_dimensions=8, max_features=1000, clusters=3)
+    )
+    relevant_without_abstract = Paper(
+        id="new:missing",
+        title="Neural representation learning for medical image segmentation",
+        journal="Medical AI Journal",
+    )
+    unrelated_with_abstract = Paper(
+        id="new:complete",
+        title="Municipal taxation in medieval port cities",
+        abstract=(
+            "Archival economic history reconstructs taxation, trade institutions, and city law. "
+        )
+        * 5,
+        journal="History Review",
+    )
+    config = ScreeningConfig(min_machine_score=0, machine_candidate_limit=10, daily_limit=2)
+    ranked = machine_rank(
+        [unrelated_with_abstract, relevant_without_abstract], artifact, config
+    )
+    assert ranked[0].paper.id == "new:missing"
+    assert ranked[0].score_parts["metadata_confidence"] == 0.45
+    assert "metadata" not in ranked[0].score_parts

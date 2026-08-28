@@ -9,9 +9,10 @@ from typing import Any
 
 from .config import AppConfig
 from .emailer import render_digest, render_review, send_digest
+from .enrichment import enrich_missing_abstracts
 from .fetcher import fetch_all
 from .llm import enrich_profile_summary, judge_candidates, make_client
-from .profile import ProfileStore, build_profile, recommend_journals
+from .profile import ProfileStore, build_profile, ensure_title_index, recommend_journals
 from .ranking import finalize_ranked, machine_rank
 from .storage import RunArchive, StateStore, prune_runs
 from .utils import atomic_write_json, iso_z, utc_now
@@ -50,6 +51,12 @@ def refresh_profile(
     ):
         artifact = store.load()
         summary = cached_summary
+        if "title_vectorizer" not in artifact:
+            ensure_title_index(artifact)
+            summary["version"] = 5
+            artifact["metadata"] = summary
+            store.save(artifact, summary)
+            LOGGER.info("[画像 1/6] 已为旧缓存补建标题专用索引；未调用 AI")
         LOGGER.info(
             "[画像 1/6] 数值画像仍在 %d 天有效期内：复用 %d 篇文献生成的缓存",
             config.profile.refresh_days,
@@ -233,8 +240,14 @@ def run_pipeline(
             run_at.date(),
         )
         papers, source_errors = fetch_all(config.sources, since, run_at)
+        enrichment = enrich_missing_abstracts(
+            papers,
+            config.sources,
+            config.storage.root,
+        )
         archive.write_papers("fetched.json", papers)
         archive.write_json("source_errors.json", source_errors)
+        archive.write_json("abstract_enrichment.json", enrichment.to_dict())
         expected_requests = sum(
             len(journal.providers or config.sources.providers) for journal in enabled_journals
         )
@@ -344,6 +357,7 @@ def run_pipeline(
                 "email_sent": email_sent,
                 "ai": {"provider": ai_provider, "model": ai_model, "used": ai_was_used},
                 "source_errors": source_errors,
+                "abstract_enrichment": enrichment.to_dict(),
                 "ai_errors": profile_errors + ai_errors,
             }
         )

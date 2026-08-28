@@ -41,6 +41,7 @@
               <span style="display:inline-block;background:#e9f5f2;color:#147568;border-radius:10px;padding:2px 8px;margin:0 5px 4px 0;font-weight:700;">综合 {{ '%.1f'|format(item.final_score) }}</span>
               <span style="display:inline-block;background:#f1f3f5;color:#697681;border-radius:10px;padding:2px 8px;margin:0 5px 4px 0;">AI {% if item.ai_score is not none %}{{ '%.1f'|format(item.ai_score) }}{% else %}未使用{% endif %}</span>
               <span style="display:inline-block;background:#f1f3f5;color:#697681;border-radius:10px;padding:2px 8px;margin:0 0 4px 0;">机器 {{ '%.1f'|format(item.machine_score * 100) }}</span>
+              {% if item.evidence_confidence is not none %}<span style="display:inline-block;background:#fff5df;color:#8a6418;border-radius:10px;padding:2px 8px;margin:0 0 4px 5px;">证据 {{ '%.0f'|format(item.evidence_confidence) }}</span>{% endif %}
             </div>
           </td>
         </tr></table>
@@ -60,7 +61,7 @@
         </table>
         <div style="margin-top:17px;padding:15px 17px;background:#f7f9fb;border-left:3px solid #30a393;border-radius:3px;font-size:16px;line-height:1.72;color:#263746;"><strong>一句话总结：</strong>{{ item.summary }}</div>
         <div style="margin-top:12px;font-size:16px;line-height:1.72;color:#394b5a;"><strong style="color:#1f756b;">为什么匹配：</strong>{{ item.reason }}</div>
-        {% if item.paper.abstract %}<div style="margin-top:12px;font-size:15px;line-height:1.7;color:#697681;"><strong>原始摘要：</strong>{{ item.paper.abstract|clip(1100) }}</div>{% endif %}
+        {% if item.paper.abstract %}<div style="margin-top:12px;font-size:15px;line-height:1.7;color:#697681;"><strong>原始摘要：</strong>{{ item.paper.abstract|clip(1100) }}</div>{% else %}<div style="margin-top:12px;font-size:14px;line-height:1.7;color:#9a6b17;background:#fff8e8;padding:10px 12px;border-radius:4px;"><strong>摘要暂缺：</strong>相关性主要依据标题等元数据判断，请打开原文确认。</div>{% endif %}
         <div style="margin-top:17px;"><a href="{{ item.paper.best_url }}" style="display:inline-block;background:#147d71;color:#fff;text-decoration:none;border-radius:5px;padding:10px 17px;font-size:15px;font-weight:700;">查看原文 ↗</a></div>
         </td></tr></table>
       </td></tr>

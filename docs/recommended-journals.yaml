@@ -1,6 +1,6 @@
 # 基于 2026-08-26 的 867 篇 Zotero 画像生成。
 # 将需要的条目复制到 config.yaml 的 sources.journals 下。
-# 核心与交叉层默认建议启用；宽口径层先关闭，观察一周后再决定。
+# 核心、交叉和宽口径高水平层均按当前决定启用。
 
 journals:
   # A. 核心主题：分子模拟、受限水、离子输运、界面摩擦、二维材料
@@ -39,15 +39,16 @@ journals:
   - {name: Nature Materials, issn: 1476-4660, providers: [crossref, openalex], enabled: true}
   - {name: Nature Communications, issn: 2041-1723, providers: [crossref, openalex], enabled: true}
 
-  # C. 宽口径高影响力期刊：相关论文价值高，但无关文章比例也高
-  - {name: Advanced Materials, issn: 1521-4095, providers: [crossref, openalex], enabled: false}
-  - {name: "ACS Applied Materials & Interfaces", issn: 1944-8244, providers: [crossref, openalex], enabled: false}
-  - {name: Chemical Science, issn: 2041-6539, providers: [crossref, openalex], enabled: false}
-  - {name: Journal of the American Chemical Society, issn: 0002-7863, providers: [crossref, openalex], enabled: false}
-  - {name: Science Advances, issn: 2375-2548, providers: [crossref, openalex], enabled: false}
-  - {name: Matter, issn: 2590-2385, providers: [crossref, openalex], enabled: false}
-  - {name: Physical Review Letters, issn: 0031-9007, providers: [crossref, openalex], enabled: false}
-  - {name: Proceedings of the National Academy of Sciences, issn: 1091-6490, providers: [crossref, openalex], enabled: false}
-  - {name: Nature Reviews Materials, issn: 2058-8437, providers: [crossref, openalex], enabled: false}
-  - {name: Science, issn: 0036-8075, providers: [crossref, openalex], enabled: false}
-  - {name: Nature, issn: 1476-4687, providers: [crossref, openalex], enabled: false}
+  # C. 宽口径高水平期刊：全部启用，由语义评分控制噪声
+  - {name: Advanced Materials, issn: 1521-4095, providers: [crossref, openalex], enabled: true}
+  - {name: "ACS Applied Materials & Interfaces", issn: 1944-8244, providers: [crossref, openalex], enabled: true}
+  - {name: Chemical Science, issn: 2041-6539, providers: [crossref, openalex], enabled: true}
+  - {name: Journal of the American Chemical Society, issn: 0002-7863, providers: [crossref, openalex], enabled: true}
+  - {name: Angewandte Chemie International Edition, issn: 1521-3773, providers: [crossref, openalex], enabled: true}
+  - {name: Science Advances, issn: 2375-2548, providers: [crossref, openalex], enabled: true}
+  - {name: Matter, issn: 2590-2385, providers: [crossref, openalex], enabled: true}
+  - {name: Physical Review Letters, issn: 0031-9007, providers: [crossref, openalex], enabled: true}
+  - {name: Proceedings of the National Academy of Sciences, issn: 1091-6490, providers: [crossref, openalex], enabled: true}
+  - {name: Nature Reviews Materials, issn: 2058-8437, providers: [crossref, openalex], enabled: true}
+  - {name: Science, issn: 0036-8075, providers: [crossref, openalex], enabled: true}
+  - {name: Nature, issn: 1476-4687, providers: [crossref, openalex], enabled: true}

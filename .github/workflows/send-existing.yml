@@ -34,6 +34,7 @@ jobs:
           path: |
             data/profile
             data/state.json
+            data/metadata_cache.sqlite3
           key: zotero-radar-runtime-v2-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
             zotero-radar-runtime-v2-${{ runner.os }}-
@@ -87,6 +88,7 @@ jobs:
           ZOTERO_API_KEY: ${{ secrets.ZOTERO_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
           SMTP_SENDER: ${{ secrets.SMTP_SENDER }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           EMAIL_RECIPIENT: ${{ secrets.EMAIL_RECIPIENT }}
@@ -99,6 +101,7 @@ jobs:
           path: |
             data/profile
             data/state.json
+            data/metadata_cache.sqlite3
           key: zotero-radar-runtime-v2-${{ runner.os }}-${{ github.run_id }}
 
       - name: Upload updated runtime state backup
@@ -109,6 +112,6 @@ jobs:
           path: |
             data/profile/
             data/state.json
+            data/metadata_cache.sqlite3
           if-no-files-found: error
           retention-days: 21
-

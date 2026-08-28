@@ -247,7 +247,7 @@ uv run zotero-radar screen --input .\data\first-test-fetched.json --output .\dat
 Invoke-Item .\data\first-test-machine.json
 ```
 
-预期最多保留 15 篇。可查看每篇的机器总分和长期兴趣、近期兴趣、库内近邻、期刊偏好、元数据完整度等分项。此步骤完全不调用 AI。
+预期最多保留 15 篇。可查看每篇的机器总分和长期兴趣、近期兴趣、库内近邻、期刊偏好、标题证据、证据充分度等分项。证据充分度仅用于审计，不直接降低相关性；此步骤完全不调用 AI。
 
 ## 10. AI 审查演练，但暂不发邮件
 

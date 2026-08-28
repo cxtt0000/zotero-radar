@@ -119,6 +119,12 @@ class SourcesConfig:
     providers: list[str] = field(default_factory=lambda: ["crossref", "openalex"])
     request_email: str = ""
     openalex_api_key: str = ""
+    enrich_missing_abstracts: bool = True
+    semantic_scholar_api_key: str = ""
+    abstract_negative_cache_days: int = 7
+    publisher_fallback: bool = True
+    publisher_requests_per_run: int = 300
+    publisher_workers: int = 4
     journals: list[JournalConfig] = field(default_factory=list)
 
 
@@ -254,6 +260,12 @@ class AppConfig:
             errors.append("screening.max_per_journal 与 machine_max_per_journal 必须大于 0")
         if self.sources.lookback_days < 1 or self.sources.per_journal_limit < 1:
             errors.append("sources.lookback_days 与 per_journal_limit 必须大于 0")
+        if self.sources.abstract_negative_cache_days < 1:
+            errors.append("sources.abstract_negative_cache_days 必须大于 0")
+        if self.sources.publisher_requests_per_run < 0:
+            errors.append("sources.publisher_requests_per_run 不能小于 0")
+        if not 1 <= self.sources.publisher_workers <= 16:
+            errors.append("sources.publisher_workers 必须在 1–16 之间")
         if not 1 <= self.email.smtp_port <= 65535:
             errors.append("email.smtp_port 必须在 1–65535 之间")
         known_sources = {"crossref", "openalex", "europe_pmc"}

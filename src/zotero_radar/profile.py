@@ -204,8 +204,27 @@ def build_profile(papers: list[Paper], config: ProfileConfig) -> tuple[dict[str,
         abstract_count,
         outlier_count,
     )
+    title_vectorizer = TfidfVectorizer(
+        lowercase=True,
+        strip_accents="unicode",
+        stop_words=PROFILE_STOP_WORDS,
+        ngram_range=(1, 2),
+        min_df=1,
+        max_df=1.0,
+        max_features=min(config.max_features, 8000),
+        sublinear_tf=True,
+        norm="l2",
+    )
+    title_tfidf = title_vectorizer.fit_transform(
+        [_paper_title_text(paper.title, paper.tags) for paper in usable]
+    )
+    title_centroid = _tfidf_centroid(title_tfidf, weights)
+    recent_title_centroid = _tfidf_centroid(
+        title_tfidf[recent_indices], weights[recent_indices]
+    )
+
     summary: dict[str, Any] = {
-        "version": 4,
+        "version": 5,
         "generated_at": generated_at,
         "source_fingerprint": source_fingerprint,
         "fetched_item_count": len(papers),
@@ -245,7 +264,7 @@ def build_profile(papers: list[Paper], config: ProfileConfig) -> tuple[dict[str,
         "summary_source": "local",
     }
     artifact: dict[str, Any] = {
-        "version": 4,
+        "version": 5,
         "metadata": summary,
         "vectorizer": vectorizer,
         "reducer": reducer,
@@ -254,6 +273,10 @@ def build_profile(papers: list[Paper], config: ProfileConfig) -> tuple[dict[str,
         "tfidf_centroid": tfidf_centroid,
         "recent_tfidf_centroid": recent_tfidf_centroid,
         "library_tfidf": tfidf.astype(np.float32),
+        "title_vectorizer": title_vectorizer,
+        "library_title_tfidf": title_tfidf.astype(np.float32),
+        "title_tfidf_centroid": title_centroid,
+        "recent_title_tfidf_centroid": recent_title_centroid,
         "library_vectors": vectors.astype(np.float32),
         "library_weights": weights.astype(np.float32),
         "library_fingerprints": [paper.fingerprint for paper in usable],
@@ -269,6 +292,60 @@ def build_profile(papers: list[Paper], config: ProfileConfig) -> tuple[dict[str,
         perf_counter() - started,
     )
     return artifact, summary
+
+
+def ensure_title_index(artifact: dict[str, Any]) -> None:
+    """Lazily add title-only evidence to profiles created before version 5."""
+    required = {
+        "title_vectorizer",
+        "library_title_tfidf",
+        "title_tfidf_centroid",
+        "recent_title_tfidf_centroid",
+    }
+    if required.issubset(artifact):
+        return
+    records = artifact.get("profile_records") or []
+    weights = np.asarray(artifact.get("library_weights", []), dtype=float)
+    if not records or len(records) != len(weights):
+        raise ProfileError("旧画像缺少构建标题索引所需的全库记录")
+    title_vectorizer = TfidfVectorizer(
+        lowercase=True,
+        strip_accents="unicode",
+        stop_words=PROFILE_STOP_WORDS,
+        ngram_range=(1, 2),
+        min_df=1,
+        max_df=1.0,
+        max_features=8000,
+        sublinear_tf=True,
+        norm="l2",
+    )
+    title_tfidf = title_vectorizer.fit_transform(
+        [
+            _paper_title_text(str(record.get("title", "")), record.get("tags") or [])
+            for record in records
+        ]
+    )
+    recent_count = max(1, min(int(artifact.get("metadata", {}).get("recent_item_count", 1)), len(records)))
+    recent_indices = sorted(
+        range(len(records)),
+        key=lambda index: parse_datetime(records[index].get("added_at"))
+        or parse_datetime("1970-01-01"),
+        reverse=True,
+    )[:recent_count]
+    artifact.update(
+        {
+            "title_vectorizer": title_vectorizer,
+            "library_title_tfidf": title_tfidf.astype(np.float32),
+            "title_tfidf_centroid": _tfidf_centroid(title_tfidf, weights),
+            "recent_title_tfidf_centroid": _tfidf_centroid(
+                title_tfidf[recent_indices], weights[recent_indices]
+            ),
+        }
+    )
+
+
+def _paper_title_text(title: str, tags: list[str]) -> str:
+    return "\n".join(part for part in [title, title, " ".join(tags)] if part)
 
 
 def _tfidf_centroid(matrix: Any, weights: np.ndarray) -> np.ndarray:

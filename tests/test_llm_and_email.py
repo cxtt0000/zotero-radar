@@ -19,6 +19,7 @@ class FakeLLM:
         fingerprint = "doi:10.1/test"
         return (
             '{"papers":[{"id":"' + fingerprint + '","relevance":88,"novelty":70,'
+            '"evidence_confidence":95,'
             '"summary":"一句话总结","reason":"匹配医学图像兴趣",'
             '"decision":"recommend"}]}'
         )
@@ -43,6 +44,7 @@ class GlobalReviewLLM:
                     "id": paper["id"],
                     "relevance": 91 - index * 25,
                     "novelty": 70,
+                    "evidence_confidence": 92 if paper.get("abstract_available", True) else 45,
                     "summary": "批次摘要",
                     "reason": "全局比较后的具体理由",
                     "decision": "recommend" if index == 0 else "maybe",

@@ -94,6 +94,7 @@ class ScoredPaper:
     score_parts: dict[str, float] = field(default_factory=dict)
     ai_score: float | None = None
     novelty_score: float | None = None
+    evidence_confidence: float | None = None
     final_score: float | None = None
     summary: str = ""
     reason: str = ""
