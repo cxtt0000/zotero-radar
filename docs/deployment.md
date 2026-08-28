@@ -20,6 +20,8 @@
 
 工作流用带版本号的滚动 cache 保存 `data/profile` 和 `data/state.json`。每天恢复最近缓存并在结束时写入新缓存，因此 `profile.refresh_days: 14` 会在云端正常生效；失败途中产生的 AI 分批画像缓存也会保留，下一次可以续跑。每次运行还会把画像与发送状态作为私有 runtime artifact 备份 21 天，把完整审核目录作为 artifact 保存 30 天。
 
+如果某次 `dry_run` 的结果已经满意，不要重新执行抓取和 AI。手动运行 `Zotero Radar send existing report`，填写原 `Zotero Radar daily` 的 run ID；该工作流会下载现成报告、真实发送邮件并更新云端已发送历史，不调用 AI。
+
 cache 仍不是永久数据库。如果缓存被平台清理，软件会自动从 Zotero 重建画像；可从最近的 runtime artifact 人工恢复。首次云端运行没有本机缓存，也会执行一次完整画像构建。手动运行工作流时，`force_profile` 默认关闭，只有明确需要提前重建画像时才打开。
 
 ## 方案 B：Windows 本机计划任务

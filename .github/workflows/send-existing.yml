@@ -1,0 +1,114 @@
+name: Zotero Radar send existing report
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful daily workflow run ID whose report should be sent
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: zotero-radar-daily
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Restore profile and delivery state
+        id: runtime-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            data/profile
+            data/state.json
+          key: zotero-radar-runtime-v2-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            zotero-radar-runtime-v2-${{ runner.os }}-
+
+      - name: Require existing delivery state
+        env:
+          MATCHED_KEY: ${{ steps.runtime-cache.outputs.cache-matched-key }}
+        run: |
+          if [ -z "$MATCHED_KEY" ]; then
+            echo "No runtime cache found; refusing to send without the current delivery history."
+            exit 2
+          fi
+          echo "Restored runtime cache: $MATCHED_KEY"
+
+      - name: Create runtime configuration
+        env:
+          ZOTERO_RADAR_CONFIG: ${{ vars.ZOTERO_RADAR_CONFIG }}
+        run: |
+          if [ -z "$ZOTERO_RADAR_CONFIG" ]; then
+            echo "Repository variable ZOTERO_RADAR_CONFIG is empty."
+            exit 2
+          fi
+          printf '%s\n' "$ZOTERO_RADAR_CONFIG" > config.yaml
+
+      - name: Download archived report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+        run: |
+          gh run download "$SOURCE_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "zotero-radar-run-$SOURCE_RUN_ID" \
+            --dir imported-report
+
+      - name: Locate archived run
+        id: archived-run
+        run: |
+          mapfile -t selected_files < <(find imported-report -type f -name selected.json -print)
+          if [ "${#selected_files[@]}" -ne 1 ]; then
+            echo "Expected exactly one selected.json, found ${#selected_files[@]}."
+            exit 2
+          fi
+          run_dir="$(dirname "${selected_files[0]}")"
+          echo "run_dir=$run_dir" >> "$GITHUB_OUTPUT"
+          echo "Archived run directory: $run_dir"
+
+      - name: Send archived report
+        env:
+          RUN_DIR: ${{ steps.archived-run.outputs.run_dir }}
+          ZOTERO_USER_ID: ${{ secrets.ZOTERO_USER_ID }}
+          ZOTERO_API_KEY: ${{ secrets.ZOTERO_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          SMTP_SENDER: ${{ secrets.SMTP_SENDER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_RECIPIENT: ${{ secrets.EMAIL_RECIPIENT }}
+        run: uv run zotero-radar --verbose send --run-dir "$RUN_DIR"
+
+      - name: Save updated delivery state
+        if: success()
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            data/profile
+            data/state.json
+          key: zotero-radar-runtime-v2-${{ runner.os }}-${{ github.run_id }}
+
+      - name: Upload updated runtime state backup
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: zotero-radar-runtime-${{ github.run_id }}
+          path: |
+            data/profile/
+            data/state.json
+          if-no-files-found: error
+          retention-days: 21
+
